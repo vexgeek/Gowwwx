@@ -1,0 +1,19 @@
+server:
+  port: "8080"
+  username: "admin"
+  password: "admin_password_here"
+  jwt_secret: "your_super_secret_jwt_key_here"
+
+database:
+  dsn: "monitor.db"
+
+alerting:
+  frequency: "30s"
+  alert_threshold: 3
+  timeout: "5s"
+  webhook_url: ""
+  smtp_host: ""
+  smtp_port: 465
+  smtp_user: ""
+  smtp_pass: ""
+  alert_email: ""

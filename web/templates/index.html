@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>企业级域名监控面板</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FontAwesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .modal { display: none; }
+        .modal.active { display: flex; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans antialiased min-h-screen flex flex-col">
+    <!-- Navbar -->
+    <nav class="bg-white shadow-sm border-b border-gray-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <i class="fa-solid fa-chart-line text-blue-600 text-2xl mr-3"></i>
+                    <span class="font-bold text-xl tracking-tight text-gray-900">企业级域名监控面板</span>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <span class="text-sm text-gray-500 hidden sm:inline-block">
+                        <i class="fa-solid fa-clock mr-1"></i> <span id="refresh-countdown">5</span>秒后刷新
+                    </span>
+                    <button onclick="fetchDomains()" class="text-gray-500 hover:text-blue-600 transition-colors mr-3" title="手动刷新">
+                        <i class="fa-solid fa-rotate-right text-lg"></i>
+                    </button>
+                    <button onclick="logout()" class="text-gray-500 hover:text-red-600 transition-colors" title="退出登录">
+                        <i class="fa-solid fa-right-from-bracket text-lg"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+        
+        <!-- Dashboard Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+            <!-- Total -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 flex items-center">
+                <div class="p-3 rounded-full bg-blue-100 text-blue-600 mr-4">
+                    <i class="fa-solid fa-globe text-2xl"></i>
+                </div>
+                <div>
+                    <p class="text-sm text-gray-500 font-medium">总域名数</p>
+                    <p class="text-2xl font-bold text-gray-900" id="card-total">0</p>
+                </div>
+            </div>
+            <!-- Healthy -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 flex items-center">
+                <div class="p-3 rounded-full bg-green-100 text-green-600 mr-4">
+                    <i class="fa-solid fa-check-circle text-2xl"></i>
+                </div>
+                <div>
+                    <p class="text-sm text-gray-500 font-medium">健康正常</p>
+                    <p class="text-2xl font-bold text-gray-900" id="card-healthy">0</p>
+                </div>
+            </div>
+            <!-- Error -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 flex items-center">
+                <div class="p-3 rounded-full bg-red-100 text-red-600 mr-4">
+                    <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
+                </div>
+                <div>
+                    <p class="text-sm text-gray-500 font-medium">异常告警</p>
+                    <p class="text-2xl font-bold text-gray-900" id="card-error">0</p>
+                </div>
+            </div>
+            <!-- SLA -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 flex items-center">
+                <div class="p-3 rounded-full bg-purple-100 text-purple-600 mr-4">
+                    <i class="fa-solid fa-percent text-2xl"></i>
+                </div>
+                <div>
+                    <p class="text-sm text-gray-500 font-medium">当前可用性</p>
+                    <p class="text-2xl font-bold text-gray-900" id="card-sla">0%</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Control Panel & Table -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row justify-between items-center bg-gray-50 gap-4">
+                <h2 class="text-lg font-semibold text-gray-800 flex-shrink-0"><i class="fa-solid fa-list mr-2 text-gray-500"></i>监控列表</h2>
+                <div class="flex-grow max-w-md mx-4">
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i class="fa-solid fa-search text-gray-400"></i>
+                        </div>
+                        <input type="text" id="searchInput" onkeyup="filterDomains()" placeholder="搜索域名..." class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 sm:text-sm transition duration-150 ease-in-out">
+                    </div>
+                </div>
+                <div class="flex flex-shrink-0">
+                    <button onclick="openSettingsModal()" class="bg-white hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 py-2 rounded-lg border border-gray-200 transition-colors flex items-center mr-3">
+                        <i class="fa-solid fa-gear mr-2"></i> 全局设置
+                    </button>
+                    <button onclick="openAddModal()" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors flex items-center">
+                        <i class="fa-solid fa-plus mr-2"></i> 添加域名
+                    </button>
+                </div>
+            </div>
+            
+            <div class="bg-white px-6 py-3 border-b border-gray-100 flex space-x-4 text-sm">
+                <span class="text-gray-500 font-medium pt-1">筛选:</span>
+                <button onclick="setFilter('all')" id="filter-btn-all" class="filter-btn px-3 py-1 rounded-full bg-blue-100 text-blue-700 font-medium transition-colors">全部</button>
+                <button onclick="setFilter('healthy')" id="filter-btn-healthy" class="filter-btn px-3 py-1 rounded-full text-gray-600 hover:bg-gray-100 font-medium transition-colors">正常</button>
+                <button onclick="setFilter('error')" id="filter-btn-error" class="filter-btn px-3 py-1 rounded-full text-gray-600 hover:bg-gray-100 font-medium transition-colors">异常</button>
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">域名</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">状态</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">HTTP 响应</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SSL 证书</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">域名过期</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">最后检查</th>
+                            <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200" id="domain-table-body">
+                        <!-- Dynamic Rows -->
+                        <tr>
+                            <td colspan="7" class="px-6 py-4 text-center text-gray-500">加载中...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Add Domain Modal -->
+    <div id="addModal" class="modal fixed inset-0 bg-gray-900 bg-opacity-50 z-50 items-center justify-center">
+        <div class="bg-white rounded-xl shadow-lg w-full max-w-md p-6 m-4">
+            <h3 class="text-lg font-semibold mb-4">添加监控域名</h3>
+            <form id="addForm" onsubmit="submitAddDomain(event)">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">域名</label>
+                    <input type="text" id="addDomainInput" placeholder="例如: example.com" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">期望响应包含关键字 (可选)</label>
+                    <input type="text" id="addExpectedMatchInput" placeholder="例如: 欢迎访问"
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm">
+                    <p class="text-xs text-gray-500 mt-1">若填写此项，网页内容中必须包含该文本，否则视为异常。</p>
+                </div>
+                <div class="flex justify-end space-x-3">
+                    <button type="button" onclick="closeModal('addModal')" class="px-4 py-2 text-gray-600 hover:text-gray-800 font-medium">取消</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Domain Modal -->
+    <div id="editModal" class="modal fixed inset-0 bg-gray-900 bg-opacity-50 z-50 items-center justify-center">
+        <div class="bg-white rounded-xl shadow-lg w-full max-w-md p-6 m-4">
+            <h3 class="text-lg font-semibold mb-4">编辑域名</h3>
+            <form id="editForm" onsubmit="submitEditDomain(event)">
+                <input type="hidden" id="editDomainId">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">新域名</label>
+                    <input type="text" id="editDomainInput" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">期望响应包含关键字 (可选)</label>
+                    <input type="text" id="editExpectedMatchInput"
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm">
+                    <p class="text-xs text-gray-500 mt-1">若填写此项，网页内容中必须包含该文本，否则视为异常。</p>
+                </div>
+                <div class="flex justify-end space-x-3">
+                    <button type="button" onclick="closeModal('editModal')" class="px-4 py-2 text-gray-600 hover:text-gray-800 font-medium">取消</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium">更新</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal fixed inset-0 bg-gray-900 bg-opacity-50 z-50 items-center justify-center overflow-y-auto">
+        <div class="bg-white rounded-xl shadow-lg w-full max-w-lg p-6 m-4 my-8">
+            <h3 class="text-lg font-semibold mb-4">全局设置</h3>
+            <form id="settingsForm" action="/settings" method="POST">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">检查频率 (如 30s, 1m)</label>
+                        <input type="text" name="frequency" id="settingFrequency" value="{{ .Config.Frequency }}"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">超时时间 (如 5s, 10s)</label>
+                        <input type="text" name="timeout" id="settingTimeout" value="{{ .Config.Timeout }}"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">连续失败告警阈值 (次)</label>
+                    <input type="number" name="threshold" id="settingThreshold" value="{{ .Config.AlertThreshold }}"
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                </div>
+
+                <hr class="my-4 border-gray-200">
+                <h4 class="text-md font-medium text-gray-800 mb-3"><i class="fa-solid fa-bell mr-2"></i>告警通道配置</h4>
+                
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Webhook URL (选填)</label>
+                    <input type="url" name="webhook_url" id="settingWebhook" value="{{ .Config.WebhookURL }}" placeholder="支持企业微信/钉钉/飞书等"
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">SMTP 服务器</label>
+                        <input type="text" name="smtp_host" id="settingSMTPHost" value="{{ .Config.SMTPHost }}" placeholder="smtp.example.com"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">SMTP 端口</label>
+                        <input type="number" name="smtp_port" id="settingSMTPPort" value="{{ .Config.SMTPPort }}" placeholder="465 / 587"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">SMTP 账号</label>
+                        <input type="text" name="smtp_user" id="settingSMTPUser" value="{{ .Config.SMTPUser }}"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">SMTP 密码/授权码</label>
+                        <input type="password" name="smtp_pass" id="settingSMTPPass" value="{{ .Config.SMTPPass }}" placeholder="••••••••"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">告警接收邮箱</label>
+                    <input type="email" name="alert_email" id="settingAlertEmail" value="{{ .Config.AlertEmail }}" placeholder="admin@example.com"
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                </div>
+
+                <div class="flex justify-end space-x-3 mt-6">
+                    <button type="button" onclick="closeModal('settingsModal')" class="px-4 py-2 text-gray-600 hover:text-gray-800 font-medium border border-gray-200 rounded-lg">取消</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium shadow-sm">保存并重启生效</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <!-- Chart Modal -->
+    <div id="chartModal" class="modal fixed inset-0 bg-gray-900 bg-opacity-50 z-50 items-center justify-center">
+        <div class="bg-white rounded-xl shadow-lg w-full max-w-3xl p-6 m-4">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-semibold" id="chartModalTitle">响应时间历史</h3>
+                <button onclick="closeModal('chartModal')" class="text-gray-500 hover:text-gray-700">
+                    <i class="fa-solid fa-times text-xl"></i>
+                </button>
+            </div>
+            <div class="relative h-64 w-full">
+                <canvas id="historyChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let countdown = 5;
+        let chartInstance = null;
+
+        // Fetch domains and update UI
+        async function fetchDomains() {
+            try {
+                const res = await fetch('/api/domains');
+                if (!res.ok) throw new Error('网络响应异常');
+                const data = await res.json();
+                renderDashboard(data);
+                renderTable(data);
+                countdown = 5; // reset countdown on successful fetch
+            } catch (err) {
+                console.error("获取域名数据失败:", err);
+            }
+        }
+
+        // Render Overview Cards
+        function renderDashboard(domains) {
+            if (!domains) return;
+            let total = domains.length;
+            let healthy = 0;
+            let error = 0;
+
+            domains.forEach(d => {
+                const s = d.status;
+                if (!s) {
+                    error++;
+                    return;
+                }
+                const isError = !!s.http_error || s.http_status >= 400 || !!s.ssl_error || !!s.domain_error;
+                if (isError) {
+                    error++;
+                } else {
+                    healthy++;
+                }
+            });
+
+            document.getElementById('card-total').innerText = total;
+            document.getElementById('card-healthy').innerText = healthy;
+            document.getElementById('card-error').innerText = error;
+            document.getElementById('card-sla').innerText = total > 0 ? ((healthy / total) * 100).toFixed(1) + '%' : '0%';
+        }
+
+        // Render Table
+        function renderTable(domains) {
+            const tbody = document.getElementById('domain-table-body');
+            if (!domains || domains.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-6 py-8 text-center text-gray-500">暂无监控域名</td></tr>`;
+                return;
+            }
+
+            let html = '';
+            domains.forEach(d => {
+                const s = d.status || {};
+                
+                // Determine Status Indicator
+                const isError = !!s.http_error || s.http_status >= 400 || !!s.ssl_error || !!s.domain_error;
+                const isChecking = s.is_checking;
+                let statusHtml = '';
+                if (isChecking) {
+                    statusHtml = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i> 检测中</span>`;
+                } else if (isError) {
+                    statusHtml = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800"><i class="fa-solid fa-circle-xmark mr-1"></i> 异常</span>`;
+                } else {
+                    statusHtml = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800"><i class="fa-solid fa-check-circle mr-1"></i> 正常</span>`;
+                }
+
+                // HTTP Response
+                let httpHtml = '';
+                if (s.http_error) {
+                    httpHtml = `<span class="text-red-500 text-sm truncate block max-w-xs" title="${s.http_error}">${s.http_error}</span>`;
+                } else if (s.http_status) {
+                    const color = s.http_status >= 400 ? 'text-red-600' : 'text-green-600';
+                    const durationMs = (s.http_duration / 1000000).toFixed(0);
+                    httpHtml = `<span class="${color} font-medium">${s.http_status}</span> <span class="text-gray-400 text-xs ml-1">${durationMs}ms</span>`;
+                } else {
+                    httpHtml = `<span class="text-gray-400">-</span>`;
+                }
+
+                // SSL Status
+                let sslHtml = '';
+                if (s.ssl_error) {
+                    sslHtml = `<span class="text-red-500 text-sm truncate block max-w-[120px]" title="${s.ssl_error}">异常</span>`;
+                } else if (s.ssl_days_left !== undefined && s.ssl_days_left !== 0) {
+                    const color = s.ssl_days_left < 15 ? 'text-red-600' : (s.ssl_days_left < 30 ? 'text-yellow-600' : 'text-green-600');
+                    sslHtml = `<span class="${color} text-sm">剩 ${s.ssl_days_left} 天</span>`;
+                } else {
+                    sslHtml = `<span class="text-gray-400">-</span>`;
+                }
+
+                // WHOIS Status
+                let whoisHtml = '';
+                if (s.domain_error) {
+                    whoisHtml = `<span class="text-red-500 text-sm truncate block max-w-[120px]" title="${s.domain_error}">异常</span>`;
+                } else if (s.domain_days_left !== undefined && s.domain_days_left !== 0) {
+                    const color = s.domain_days_left < 30 ? 'text-red-600' : (s.domain_days_left < 60 ? 'text-yellow-600' : 'text-green-600');
+                    whoisHtml = `<span class="${color} text-sm">剩 ${s.domain_days_left} 天</span>`;
+                } else {
+                    whoisHtml = `<span class="text-gray-400">-</span>`;
+                }
+                // Last Check Time
+                let timeHtml = '-';
+                if (s.last_check_time && s.last_check_time !== "0001-01-01T00:00:00Z") {
+                    const date = new Date(s.last_check_time);
+                    timeHtml = `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}:${date.getSeconds().toString().padStart(2, '0')}`;
+                }
+
+                let trClass = 'hover:bg-gray-50 transition-colors domain-row';
+                if (isError) trClass += ' status-error';
+                else if (isChecking) trClass += ' status-checking';
+                else trClass += ' status-healthy';
+
+                html += `
+                    <tr class="${trClass}" data-name="${d.name.toLowerCase()}">
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="font-medium text-gray-900">${d.name}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">${statusHtml}</td>
+                        <td class="px-6 py-4 whitespace-nowrap">${httpHtml}</td>
+                        <td class="px-6 py-4 whitespace-nowrap">${sslHtml}</td>
+                        <td class="px-6 py-4 whitespace-nowrap">${whoisHtml}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${timeHtml}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                            <button onclick="checkDomain(${d.id})" class="text-blue-600 hover:text-blue-900 mx-1" title="立即检测"><i class="fa-solid fa-rotate-right"></i></button>
+                            <button onclick="showHistory(${d.id}, '${d.name}')" class="text-indigo-600 hover:text-indigo-900 mx-1" title="历史图表"><i class="fa-solid fa-chart-area"></i></button>
+                            <button onclick="openEditModal(${d.id}, '${d.name}', '${d.expected_match || ''}')" class="text-yellow-600 hover:text-yellow-900 mx-1" title="编辑"><i class="fa-solid fa-pen"></i></button>
+                            <button onclick="deleteDomain(${d.id}, '${d.name}')" class="text-red-600 hover:text-red-900 mx-1" title="删除"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+        }
+
+        // Modal Helpers
+        function openModal(id) { document.getElementById(id).classList.add('active'); }
+        function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+        function openSettingsModal() { openModal('settingsModal'); }
+
+        function openAddModal() {
+            document.getElementById('addDomainInput').value = '';
+            document.getElementById('addExpectedMatchInput').value = '';
+            openModal('addModal');
+        }
+
+        function openEditModal(id, currentName, expectedMatch) {
+            document.getElementById('editDomainId').value = id;
+            document.getElementById('editDomainInput').value = currentName;
+            document.getElementById('editExpectedMatchInput').value = expectedMatch;
+            openModal('editModal');
+        }
+
+        async function logout() {
+            try {
+                await fetch('/api/logout', { method: 'POST' });
+                window.location.href = '/login';
+            } catch (err) {
+                console.error("登出失败", err);
+            }
+        }
+
+        // API Calls
+        async function submitAddDomain(e) {
+            e.preventDefault();
+            const domain = document.getElementById('addDomainInput').value.trim();
+            const expectedMatch = document.getElementById('addExpectedMatchInput').value.trim();
+            if (!domain) return;
+            try {
+                await fetch('/api/domains', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ domain, expected_match: expectedMatch })
+                });
+                closeModal('addModal');
+                fetchDomains();
+            } catch (err) {
+                alert("添加失败: " + err);
+            }
+        }
+
+        async function submitEditDomain(e) {
+            e.preventDefault();
+            const id = document.getElementById('editDomainId').value;
+            const domain = document.getElementById('editDomainInput').value.trim();
+            const expectedMatch = document.getElementById('editExpectedMatchInput').value.trim();
+            if (!domain) return;
+            try {
+                await fetch('/api/domains/' + id, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ domain, expected_match: expectedMatch })
+                });
+                closeModal('editModal');
+                fetchDomains();
+            } catch (err) {
+                alert("更新失败: " + err);
+            }
+        }
+
+        async function deleteDomain(id, name) {
+            if (!confirm(`确定要删除域名 ${name} 吗？`)) return;
+            try {
+                await fetch('/api/domains/' + id, { method: 'DELETE' });
+                fetchDomains();
+            } catch (err) {
+                alert("删除失败: " + err);
+            }
+        }
+
+        async function checkDomain(id) {
+            try {
+                await fetch(`/api/domains/${id}/check`, { method: 'POST' });
+                fetchDomains(); // Refresh to show "checking" status
+            } catch (err) {
+                console.error("检测触发失败", err);
+            }
+        }
+
+        // Chart.js History
+        async function showHistory(id, name) {
+            document.getElementById('chartModalTitle').innerText = `${name} 响应时间历史`;
+            openModal('chartModal');
+            
+            try {
+                const res = await fetch(`/api/domains/${id}/history`);
+                const data = await res.json();
+                
+                // Filter only HTTP checks that are UP
+                const httpRecords = (data || []).filter(r => r.check_type === 'HTTP').reverse();
+                
+                const labels = httpRecords.map(r => {
+                    const d = new Date(r.created_at);
+                    return `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+                });
+                const values = httpRecords.map(r => r.response_time / 1000000); // ns to ms
+
+                const ctx = document.getElementById('historyChart').getContext('2d');
+                if (chartInstance) {
+                    chartInstance.destroy();
+                }
+
+                chartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: '响应时间 (ms)',
+                            data: values,
+                            borderColor: 'rgb(59, 130, 246)',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.3,
+                            pointRadius: 3,
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                title: { display: true, text: '毫秒 (ms)' }
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false }
+                        }
+                    }
+                });
+            } catch (err) {
+                console.error("加载历史数据失败", err);
+            }
+        }
+
+        // Search and Filter Logic
+        let currentFilter = 'all';
+
+        function filterDomains() {
+            const searchText = document.getElementById('searchInput').value.toLowerCase();
+            const rows = document.querySelectorAll('.domain-row');
+            
+            let visibleCount = 0;
+            rows.forEach(row => {
+                const name = row.getAttribute('data-name');
+                const isMatchSearch = name.includes(searchText);
+                
+                let isMatchFilter = true;
+                if (currentFilter === 'healthy') {
+                    isMatchFilter = row.classList.contains('status-healthy');
+                } else if (currentFilter === 'error') {
+                    isMatchFilter = row.classList.contains('status-error');
+                }
+
+                if (isMatchSearch && isMatchFilter) {
+                    row.style.display = '';
+                    visibleCount++;
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+
+            // Update empty state
+            let tbody = document.getElementById('domain-table-body');
+            let emptyRow = document.getElementById('empty-row');
+            if (visibleCount === 0 && rows.length > 0) {
+                if (!emptyRow) {
+                    tbody.insertAdjacentHTML('beforeend', `<tr id="empty-row"><td colspan="7" class="px-6 py-8 text-center text-gray-500">未找到匹配的域名</td></tr>`);
+                }
+            } else if (emptyRow) {
+                emptyRow.remove();
+            }
+        }
+
+        function setFilter(type) {
+            currentFilter = type;
+            
+            // Update button styles
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.className = 'filter-btn px-3 py-1 rounded-full text-gray-600 hover:bg-gray-100 font-medium transition-colors';
+            });
+            
+            const activeBtn = document.getElementById(`filter-btn-${type}`);
+            if (activeBtn) {
+                if (type === 'healthy') {
+                    activeBtn.className = 'filter-btn px-3 py-1 rounded-full bg-green-100 text-green-700 font-medium transition-colors';
+                } else if (type === 'error') {
+                    activeBtn.className = 'filter-btn px-3 py-1 rounded-full bg-red-100 text-red-700 font-medium transition-colors';
+                } else {
+                    activeBtn.className = 'filter-btn px-3 py-1 rounded-full bg-blue-100 text-blue-700 font-medium transition-colors';
+                }
+            }
+            
+            filterDomains();
+        }
+
+        // Auto Refresh Timer
+        setInterval(() => {
+            countdown--;
+            if (countdown <= 0) {
+                fetchDomains().then(() => {
+                    // Re-apply filters after data fetch
+                    filterDomains();
+                });
+            } else {
+                document.getElementById('refresh-countdown').innerText = countdown;
+            }
+        }, 1000);
+
+        // Initial Load
+        fetchDomains();
+    </script>
+</body>
+</html>
